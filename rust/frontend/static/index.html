@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css" />
+    <title>BEL – Rust + Wasm</title>
+</head>
+<body>
+    <main class="container">
+      <h1 id="theOne">hello BEL (Rust + Wasm)</h1>
+      <button id="btn">click</button>
+    </main>
+    <script type="module">
+      import init, { change } from "/pkg/frontend.js";
+      await init();
+      document.getElementById("btn").addEventListener("click", () => change(15n));
+    </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+[workspace]
+resolver = "2"
+members = ["server", "frontend"]
+
+[profile.release.package.frontend]
+opt-level = "s"
