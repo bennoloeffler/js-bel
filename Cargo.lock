@@ -406,8 +406,10 @@ name = "server"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "http-body-util",
  "serde",
  "tokio",
+ "tower",
  "tower-http",
 ]
 

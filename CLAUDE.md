@@ -5,10 +5,13 @@ Full-stack Rust web app: an axum server plus a Rust→WebAssembly frontend. No J
 ## Commands
 
 ```sh
-wasm-pack build frontend --target web --release   # frontend -> frontend/pkg/
-cargo run -p server                               # http://127.0.0.1:3000 (ADDR env to change)
+./dev.sh                                  # dev loop: http://127.0.0.1:8080, live reload (see README)
+(cd frontend && trunk build --release)    # production frontend -> frontend/dist/
+cargo run -p server                       # serves frontend/dist + API on :3000
 cargo test --workspace
 ```
+
+Tools: `cargo install --locked trunk watchexec-cli`. Don't reintroduce `wasm-pack` or npm.
 
 **Before saying a change is done, all of these must pass:**
 
@@ -17,7 +20,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy -p frontend --target wasm32-unknown-unknown -- -D warnings
 cargo test --workspace
-wasm-pack build frontend --target web --release
+(cd frontend && trunk build --release)
 ```
 
 For UI changes, also run the server and check the page in a real browser (Playwright/Chromium if available): click through the changed flow and confirm there are no console errors.
@@ -26,9 +29,12 @@ For UI changes, also run the server and check the page in a real browser (Playwr
 
 | Path | What |
 |------|------|
-| `server/` | axum binary. Routes: `/api/*` JSON, `/pkg/*` wasm bundle, fallback serves `frontend/static/`. |
-| `frontend/` | `cdylib` built by `wasm-pack`. `#[wasm_bindgen]` exports are called from `static/index.html`. |
-| `frontend/pkg/`, `target/` | Generated. Never edit, never commit. |
+| `server/` | axum binary. Routes: `/api/*` JSON, `/health`, everything else served from `STATIC_DIR` (falls back to `index.html`). Config via `PORT` / `ADDR` / `STATIC_DIR` env vars. |
+| `frontend/` | wasm binary built by Trunk from `index.html`. `main()` wires DOM events; no JS glue written by hand. |
+| `frontend/Trunk.toml` | dev server port 8080, `/api` proxy to :3000, pinned `wasm_bindgen` version (keep equal to `Cargo.lock`). |
+| `dev.sh` | `trunk serve` + `watchexec` restarting the server. |
+| `Dockerfile`, `render.yaml` | Deployment (Render free web service). Keep the Dockerfile building with only `trunk` + `cargo`. |
+| `frontend/dist/`, `target/` | Generated. Never edit, never commit. |
 
 ## Libraries: use these, don't add alternatives
 
@@ -43,6 +49,7 @@ For UI changes, also run the server and check the page in a real browser (Playwr
 | Database | `sqlx` (Postgres or SQLite) with compile-time-checked `query!` macros and migrations in `migrations/` |
 | Config | environment variables read once at startup into a typed struct |
 | Browser APIs from wasm | `wasm-bindgen`, `web-sys` (enable only the features you use), `wasm-bindgen-futures` |
+| DOM events in wasm | `Closure` + `add_event_listener_with_callback`, async work via `spawn_local` |
 | HTTP client in wasm | `web_sys::window().fetch_with_str`, or `gloo-net` if requests become non-trivial |
 | Server tests | `tower::ServiceExt::oneshot` against the `Router`, no real socket |
 | Wasm tests | `wasm-bindgen-test` |
@@ -51,7 +58,7 @@ Ask before adding a dependency not on this list.
 
 ### When the UI outgrows hand-written `web-sys`
 
-If the frontend needs components, routing, forms or lots of reactive state, propose migrating to **Leptos** (the standard full-stack Rust choice: axum integration, SSR + hydration, `#[server]` functions that share types between client and server, built with `cargo-leptos`). Don't start it without the user's OK; it changes the build. Notes:
+If the frontend needs components, routing, forms or lots of reactive state, propose migrating to **Leptos** (the standard full-stack Rust choice: axum integration, SSR + hydration, `#[server]` functions that share types between client and server, built with `cargo-leptos watch`, which replaces Trunk + `dev.sh`). Don't start it without the user's OK; it changes the build. Notes:
 - Leptos APIs changed between releases; follow the docs for the version in `Cargo.lock`, not old tutorials (e.g. `create_signal` → `signal`).
 - Its maintainer declared it feature-complete and lightly maintained in May 2026; check current release activity before committing to it.
 - Alternatives: Dioxus (also targets desktop/mobile), Yew (older, client-side only).
@@ -69,7 +76,7 @@ If the frontend needs components, routing, forms or lots of reactive state, prop
 
 ## Gotchas
 
-- `wasm-opt` is disabled in `frontend/Cargo.toml` because some environments can't download binaryen. Re-enable it for production builds where possible; it shrinks the bundle a lot.
-- `i64` arguments from JavaScript are `BigInt` (`change(15n)` in `index.html`). Use `i32`/`f64` in exports if the JS caller passes plain numbers.
-- The server finds the static files via `CARGO_MANIFEST_DIR`. That's fine for development; a deployed binary needs a configurable path (or embedded assets) instead.
+- When bumping `wasm-bindgen` in `Cargo.lock`, update `wasm_bindgen` in `frontend/Trunk.toml` and `wasm-bindgen-cli@...` in the `Dockerfile` to the same version, or the build fails.
+- Trunk downloads `wasm-opt` on the first release build; it needs network access to GitHub once.
+- New API routes go under `/api/` so the Trunk dev proxy forwards them; anything else is answered by Trunk in dev and by the static fallback in production.
 - Pico CSS loads from a CDN; the page renders unstyled offline.

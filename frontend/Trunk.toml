@@ -1,0 +1,15 @@
+# `trunk serve` (run from this folder): rebuilds on save and reloads the browser.
+# API calls are forwarded to the axum server, so run it too (see ../dev.sh).
+[build]
+target = "index.html"
+dist = "dist"
+
+[serve]
+addresses = ["127.0.0.1"]
+port = 8080
+
+[[proxy]]
+backend = "http://127.0.0.1:3000/api/"
+
+[tools]
+wasm_bindgen = "0.2.130" # must match wasm-bindgen in Cargo.lock

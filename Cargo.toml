@@ -4,3 +4,10 @@ members = ["server", "frontend"]
 
 [profile.release.package.frontend]
 opt-level = "s"
+
+# Faster dev builds: less debug info means faster linking on every rebuild.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
